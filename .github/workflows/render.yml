@@ -8,7 +8,7 @@ on:
         required: true
         default: B5
       rezhim:
-        description: "proba — кадры по секундам; chistovik — кадры по номерам; okna — все кадры окон из окна.json"
+        description: "proba — кадры по секундам; chistovik — кадры по номерам; okna — все кадры окон из окна.json; vert — кадры по номерам второй, вертикальной камерой (render_<кусок>.py, режим vert)"
         required: true
         default: proba
       argumenty:
@@ -52,7 +52,7 @@ jobs:
                   dolya = kadry[i * shag:(i + 1) * shag]
                   if not dolya:
                       break
-                  chasti.append({"nomer": i + 1, "rezhim": "chistovik",
+                  chasti.append({"nomer": i + 1, "rezhim": "vert" if rezhim == "vert" else "chistovik",
                                  "args": f"{dolya[0]} {dolya[-1]}"})
           print(chasti)
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
@@ -93,7 +93,7 @@ jobs:
             if [ -f "$f" ]; then cp "$f" render.py; echo "запускалка куска: $f"; fi
           done
           time python render.py ${{ matrix.chast.rezhim }} ${{ matrix.chast.args }}
-          ls -la proba fr 2>/dev/null | head -40
+          ls -la proba fr frv 2>/dev/null | head -40
 
       - uses: actions/upload-artifact@v4
         with:
@@ -101,5 +101,6 @@ jobs:
           path: |
             ${{ inputs.kusok }}/proba
             ${{ inputs.kusok }}/fr
+            ${{ inputs.kusok }}/frv
           if-no-files-found: error
           retention-days: 7
