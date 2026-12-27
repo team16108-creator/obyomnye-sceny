@@ -1,0 +1,37 @@
+name: Замер скорости
+
+on:
+  workflow_dispatch:
+    inputs:
+      kusok:
+        description: "Кусок"
+        required: true
+        default: B5
+      semply:
+        description: "Сэмплы в богатом режиме"
+        required: false
+        default: "64"
+      shirina:
+        description: "Ширина"
+        required: false
+        default: "720"
+      vysota:
+        description: "Высота"
+        required: false
+        default: "1280"
+
+jobs:
+  zamer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Поставить Blender
+        run: |
+          wget -q https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz
+          tar xf blender-5.3.1-linux-x64.tar.xz
+          nproc
+          grep -m1 "model name" /proc/cpuinfo
+      - name: Замер
+        run: |
+          ./blender-5.3.1-linux-x64/blender -b -P "colab/видеокарта.py" -- замер ${{ inputs.kusok }} ${{ inputs.semply }} ${{ inputs.shirina }} ${{ inputs.vysota }} 2>/dev/null | grep -v -E "^Fra:|Saved:|^$"
