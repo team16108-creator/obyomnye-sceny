@@ -1,0 +1,105 @@
+name: Рендер объёмных сцен
+
+on:
+  workflow_dispatch:
+    inputs:
+      kusok:
+        description: "Кусок (папка в репозитории), например B5"
+        required: true
+        default: B5
+      rezhim:
+        description: "proba — кадры по секундам; chistovik — кадры по номерам; okna — все кадры окон из окна.json"
+        required: true
+        default: proba
+      argumenty:
+        description: "Для proba: секунды. Для chistovik: первый и последний кадр. Для okna не нужны"
+        required: false
+        default: "1.0 5.0 10.0"
+      chastey:
+        description: "На сколько машин разбить (chistovik и okna)"
+        required: false
+        default: "1"
+
+jobs:
+  podgotovka:
+    runs-on: ubuntu-latest
+    outputs:
+      matrica: ${{ steps.raschet.outputs.matrica }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: raschet
+        shell: python
+        run: |
+          import json, os
+          rezhim = "${{ inputs.rezhim }}"
+          kusok = "${{ inputs.kusok }}"
+          args = "${{ inputs.argumenty }}".split()
+          n = max(1, int("${{ inputs.chastey }}" or 1))
+          if rezhim == "proba":
+              chasti = [{"nomer": 1, "rezhim": "proba", "args": " ".join(args)}]
+          else:
+              if rezhim == "okna":
+                  okna = json.load(open(f"{kusok}/окна.json", encoding="utf-8"))
+                  kadry = []
+                  for o in okna:
+                      kadry += list(range(round(float(o["с"]) * 25), round(float(o["по"]) * 25) + 1))
+                  kadry = sorted(set(kadry))
+              else:
+                  kadry = list(range(int(args[0]), int(args[1]) + 1))
+              shag = (len(kadry) + n - 1) // n
+              chasti = []
+              for i in range(n):
+                  dolya = kadry[i * shag:(i + 1) * shag]
+                  if not dolya:
+                      break
+                  chasti.append({"nomer": i + 1, "rezhim": "chistovik",
+                                 "args": f"{dolya[0]} {dolya[-1]}"})
+          print(chasti)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrica=" + json.dumps(chasti) + "\n")
+
+  render:
+    needs: podgotovka
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chast: ${{ fromJson(needs.podgotovka.outputs.matrica) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Поставить движок
+        run: |
+          python -m pip install --upgrade pip
+          pip install bpy pillow numpy
+          python -c "import bpy; print('bpy', bpy.app.version_string)"
+          nproc
+
+      - name: Рендер
+        working-directory: ${{ inputs.kusok }}
+        run: |
+          cp ../render.py ../scene.py ../sounds.py ../textures.py . 2>/dev/null || true
+          ln -sf ../tex tex
+          for f in scene_${{ inputs.kusok }}.py scene_$(echo ${{ inputs.kusok }} | tr A-Z a-z).py; do
+            [ -f "$f" ] && cp "$f" scene.py && echo "сцена куска: $f"
+          done
+          # если у куска есть своя запускалка — берём её (своё разрешение проб и отчёт по полосе)
+          for f in render_${{ inputs.kusok }}.py render_$(echo ${{ inputs.kusok }} | tr A-Z a-z).py; do
+            if [ -f "$f" ]; then cp "$f" render.py; echo "запускалка куска: $f"; fi
+          done
+          time python render.py ${{ matrix.chast.rezhim }} ${{ matrix.chast.args }}
+          ls -la proba fr 2>/dev/null | head -40
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kadry-${{ inputs.kusok }}-${{ inputs.rezhim }}-${{ matrix.chast.nomer }}
+          path: |
+            ${{ inputs.kusok }}/proba
+            ${{ inputs.kusok }}/fr
+          if-no-files-found: error
+          retention-days: 7
